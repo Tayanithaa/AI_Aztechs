@@ -17,8 +17,9 @@
 6. [Technical Specifications](#technical-specifications)
 7. [Performance Metrics](#performance-metrics)
 8. [Code Walkthrough](#code-walkthrough)
-9. [Deployment Guide](#deployment-guide)
-10. [Troubleshooting](#troubleshooting)
+9. [Frontend Dashboard](#frontend-dashboard)
+10. [Deployment Guide](#deployment-guide)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -52,13 +53,13 @@ This is an **AI-powered security log analysis system** that automatically:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    INPUT: RAW SECURITY LOGS                      │
-│  (CSV files, SIEM exports, real-time streams)                    │
+│                    INPUT: RAW SECURITY LOGS                     │
+│  (CSV files, SIEM exports, real-time streams)                   │
 └────────────────────────────┬────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                   AGENT 1: BERT DETECTION                        │
+│                   AGENT 1: BERT DETECTION                       │
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │  DistilBERT Model (66M parameters, 268MB)                │   │
 │  │  - Tokenizes log messages (max 128 tokens)               │   │
@@ -66,30 +67,30 @@ This is an **AI-powered security log analysis system** that automatically:
 │  │  - Classification head (8 output classes)                │   │
 │  │  - Softmax confidence scores                             │   │
 │  └──────────────────────────────────────────────────────────┘   │
-│                                                                   │
-│  Output: bert_class, bert_confidence, severity                   │
+│                                                                 │
+│  Output: bert_class, bert_confidence, severity                  │
 └────────────────────────────┬────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                 AGENT 2: CORRELATION ENGINE                      │
+│                 AGENT 2: CORRELATION ENGINE                     │
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │  Rule-Based Grouping Logic                               │   │
-│  │  - Group by: IP address + Time Window (5 min)           │   │
+│  │  - Group by: IP address + Time Window (5 min)            │   │
 │  │  - Filter out: Normal activity                           │   │
 │  │  - Aggregate: Alert counts, confidence averages          │   │
 │  │  - Prioritize: HIGH > MEDIUM > LOW severity              │   │
 │  └──────────────────────────────────────────────────────────┘   │
-│                                                                   │
-│  Output: Security incidents (2-3x fewer than raw alerts)         │
+│                                                                 │
+│  Output: Security incidents (2-3x fewer than raw alerts)        │
 └────────────────────────────┬────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│              OUTPUT: ACTIONABLE SECURITY INCIDENTS               │
-│  - Prioritized by severity and alert count                       │
-│  - Grouped by attacker IP and time window                        │
-│  - Ready for SOC analyst review                                  │
+│              OUTPUT: ACTIONABLE SECURITY INCIDENTS              │
+│  - Prioritized by severity and alert count                      │
+│  - Grouped by attacker IP and time window                       │
+│  - Ready for SOC analyst review                                 │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -836,6 +837,555 @@ model.save_pretrained(CONFIG["output_dir"])
 
 ---
 
+## Frontend Dashboard
+
+### Overview
+
+The system includes a **web-based Security Operations Dashboard** built with vanilla JavaScript, providing real-time visualization and management of security incidents detected by the AI agents.
+
+### Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    FRONTEND DASHBOARD                           │
+│  (Vanilla JavaScript + HTML + CSS)                              │
+└────────────────────────────┬────────────────────────────────────┘
+                             │
+                             │ HTTP/REST API
+                             │
+┌────────────────────────────▼────────────────────────────────────┐
+│                    FASTAPI BACKEND                              │
+│  (Member 3 - to be implemented)                                 │
+│                                                                 │
+│  Endpoints:                                                     │
+│  - POST /analyze_logs  (Upload CSV for analysis)               │
+│  - GET  /incidents     (Fetch all incidents)                   │
+│  - GET  /stats         (Dashboard statistics)                  │
+└────────────────────────────┬────────────────────────────────────┘
+                             │
+                             │ Python API Calls
+                             │
+┌────────────────────────────▼────────────────────────────────────┐
+│                    AI AGENT PIPELINE                            │
+│                                                                 │
+│  1. BERT Detection    (bert_detection.py)                      │
+│  2. Correlation       (correlation.py)                         │
+│  3. TI Enrichment     (ti_enrichment.py)                       │
+│  4. Response Agent    (response_agent.py)                      │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Features
+
+#### 1. **Dashboard Tab**
+- **Real-time Statistics:** Total incidents, high/medium/low severity counts
+- **Threat Distribution:** Visual breakdown of threat types (brute_force, malware, etc.)
+- **Severity Metrics:** Color-coded severity boxes with incident counts
+- **Auto-refresh:** Updates every 30 seconds
+
+#### 2. **Incidents Tab**
+- **Comprehensive Table:** 9 columns displaying:
+  - Timestamp
+  - Source IP
+  - Threat Type
+  - Severity
+  - Alert Count
+  - Confidence
+  - TI Category
+  - Primary Action
+  - Action Priority
+- **Filtering:** Search by IP/user, filter by severity level
+- **Color Coding:** Badges for severity (red=HIGH, orange=MEDIUM, blue=LOW)
+
+#### 3. **Upload Tab**
+- **CSV File Upload:** Drag-and-drop or click to upload
+- **Progress Bar:** Visual feedback during analysis
+- **Format Guide:** Reference table showing required CSV columns
+- **Success/Error Notifications:** Toast messages for user feedback
+
+### File Structure
+
+```
+frontend/
+├── index.html          # Main HTML structure (3-tab layout)
+├── app.js              # JavaScript application logic
+└── style.css           # Complete styling (modern dashboard theme)
+```
+
+### Technical Implementation
+
+#### HTML Structure (`index.html`)
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOC Security Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Header with logo and status -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <span class="logo-icon">🛡️</span>
+                <h1>AI_Aztechs Security Dashboard</h1>
+            </div>
+            <div class="header-status">
+                <span class="status-dot"></span>
+                <span>System Active</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs">
+        <button class="tab-btn active" data-tab="dashboard">Dashboard</button>
+        <button class="tab-btn" data-tab="incidents">Incidents</button>
+        <button class="tab-btn" data-tab="upload">Upload Logs</button>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Dashboard Tab -->
+        <div id="dashboard-tab" class="tab-content active">
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-icon">🚨</span>
+                    <div class="stat-info">
+                        <div class="stat-value" id="total-incidents">0</div>
+                        <div class="stat-label">Total Incidents</div>
+                    </div>
+                </div>
+                <!-- More stat cards... -->
+            </div>
+            <!-- Charts and visualizations -->
+        </div>
+
+        <!-- Incidents Tab -->
+        <div id="incidents-tab" class="tab-content">
+            <!-- Filters -->
+            <div class="table-controls">
+                <div class="filter-group">
+                    <select class="filter-select" id="severity-filter">
+                        <option value="all">All Severities</option>
+                        <option value="HIGH">High</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="LOW">Low</option>
+                    </select>
+                    <input type="text" class="search-input" 
+                           id="search-input" placeholder="Search by IP or user...">
+                </div>
+            </div>
+            <!-- Incidents Table -->
+            <div class="table-container">
+                <table id="incidents-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Source IP</th>
+                            <th>Threat Type</th>
+                            <th>Severity</th>
+                            <th>Alert Count</th>
+                            <th>Confidence</th>
+                            <th>TI Category</th>
+                            <th>Primary Action</th>
+                            <th>Priority</th>
+                        </tr>
+                    </thead>
+                    <tbody id="incidents-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Upload Tab -->
+        <div id="upload-tab" class="tab-content">
+            <div class="upload-container">
+                <h2>Upload Security Logs</h2>
+                <p class="upload-description">
+                    Upload a CSV file containing security logs for AI-powered analysis
+                </p>
+                <!-- Drag-and-drop zone -->
+                <div class="upload-box" id="upload-box">
+                    <div class="upload-icon">📁</div>
+                    <p class="upload-text">Drag and drop CSV file here or click to browse</p>
+                    <button class="btn-primary" onclick="document.getElementById('file-input').click()">
+                        Select File
+                    </button>
+                    <input type="file" id="file-input" accept=".csv" hidden>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="notification" class="notification"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
+```
+
+#### JavaScript Logic (`app.js`)
+
+**Key Components:**
+
+```javascript
+// API Configuration
+const API_BASE = 'http://localhost:8000';
+
+// Global state
+let allIncidents = [];
+let refreshInterval;
+
+// Load dashboard data
+async function loadDashboard() {
+    try {
+        const response = await fetch(`${API_BASE}/incidents`);
+        if (!response.ok) throw new Error('Failed to fetch incidents');
+        
+        allIncidents = await response.json();
+        updateDashboardStats(allIncidents);
+        displayIncidents(allIncidents);
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+        showNotification('Unable to fetch data. Backend may not be running.', 'error');
+    }
+}
+
+// Update statistics
+function updateDashboardStats(incidents) {
+    const total = incidents.length;
+    const high = incidents.filter(i => i.severity === 'HIGH').length;
+    const medium = incidents.filter(i => i.severity === 'MEDIUM').length;
+    const low = incidents.filter(i => i.severity === 'LOW').length;
+    
+    document.getElementById('total-incidents').textContent = total;
+    document.getElementById('high-severity').textContent = high;
+    document.getElementById('medium-severity').textContent = medium;
+    document.getElementById('low-severity').textContent = low;
+    
+    // Threat type distribution
+    const threatCounts = {};
+    incidents.forEach(incident => {
+        threatCounts[incident.threat_type] = (threatCounts[incident.threat_type] || 0) + 1;
+    });
+    
+    updateThreatChart(threatCounts);
+}
+
+// Display incidents in table
+function displayIncidents(incidents) {
+    const tbody = document.getElementById('incidents-body');
+    
+    if (incidents.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="no-data">No incidents found</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = incidents.map(incident => `
+        <tr>
+            <td>${formatTimestamp(incident.time_window)}</td>
+            <td><code>${incident.source_ip}</code></td>
+            <td><span class="badge badge-threat">${incident.threat_type}</span></td>
+            <td><span class="badge badge-${incident.severity.toLowerCase()}">${incident.severity}</span></td>
+            <td><span class="badge badge-count">${incident.alert_count}</span></td>
+            <td><span class="badge badge-confidence">${(incident.avg_confidence * 100).toFixed(1)}%</span></td>
+            <td>${incident.ti_category || 'N/A'}</td>
+            <td><span class="badge badge-action">${incident.primary_action || 'N/A'}</span></td>
+            <td><span class="badge badge-priority-${incident.action_priority || 3}">${incident.action_priority || 'N/A'}</span></td>
+        </tr>
+    `).join('');
+}
+
+// Upload CSV file
+async function uploadFile() {
+    const fileInput = document.getElementById('file-input');
+    const file = fileInput.files[0];
+    
+    if (!file) {
+        showNotification('Please select a file', 'error');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+        showProgress(0);
+        
+        const response = await fetch(`${API_BASE}/analyze_logs`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (!response.ok) throw new Error('Upload failed');
+        
+        const result = await response.json();
+        showProgress(100);
+        
+        showNotification(
+            `Analysis complete! ${result.incidents_count} incidents detected.`,
+            'success'
+        );
+        
+        // Reload dashboard
+        loadDashboard();
+        
+    } catch (error) {
+        console.error('Upload error:', error);
+        showNotification('Upload failed. Check backend connection.', 'error');
+    }
+}
+
+// Tab switching
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const tabName = btn.dataset.tab;
+        
+        // Update active states
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        
+        btn.classList.add('active');
+        document.getElementById(`${tabName}-tab`).classList.add('active');
+        
+        // Load data if needed
+        if (tabName === 'dashboard' || tabName === 'incidents') {
+            loadDashboard();
+        }
+    });
+});
+
+// Filtering
+document.getElementById('severity-filter').addEventListener('change', applyFilters);
+document.getElementById('search-input').addEventListener('input', applyFilters);
+
+function applyFilters() {
+    const severity = document.getElementById('severity-filter').value;
+    const search = document.getElementById('search-input').value.toLowerCase();
+    
+    let filtered = allIncidents;
+    
+    if (severity !== 'all') {
+        filtered = filtered.filter(i => i.severity === severity);
+    }
+    
+    if (search) {
+        filtered = filtered.filter(i => 
+            i.source_ip.toLowerCase().includes(search) ||
+            (i.users && i.users.some(u => u.toLowerCase().includes(search)))
+        );
+    }
+    
+    displayIncidents(filtered);
+}
+
+// Auto-refresh every 30 seconds
+refreshInterval = setInterval(loadDashboard, 30000);
+
+// Initial load
+loadDashboard();
+```
+
+#### Styling (`style.css`)
+
+**Key Design Elements:**
+
+- **Modern Gradient Header:** Purple gradient (#667eea → #764ba2)
+- **Card-based Layout:** White cards with subtle shadows on light gray background
+- **Color-coded Badges:**
+  - HIGH severity: Red (#dc2626)
+  - MEDIUM severity: Orange (#ea580c)
+  - LOW severity: Blue (#2563eb)
+- **Responsive Grid:** Auto-fit columns for different screen sizes
+- **Hover Effects:** Smooth transitions on cards and buttons
+- **Toast Notifications:** Fixed position, slide-up animation
+
+```css
+/* Modern dashboard styling */
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #f5f5f5;
+}
+
+.header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 1.5rem 2rem;
+}
+
+.stat-card {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    transition: transform 0.3s;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.badge-high {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+}
+```
+
+### Running the Frontend
+
+**1. Start the frontend server:**
+```bash
+cd frontend
+python -m http.server 8080
+```
+
+**2. Open in browser:**
+```
+http://localhost:8080
+```
+
+**3. Start the backend (required):**
+```bash
+# In separate terminal
+cd AI_Aztechs
+python -m uvicorn backend.main:app --reload --port 8000
+```
+
+### API Integration
+
+**Expected Backend Endpoints:**
+
+```python
+# POST /analyze_logs
+# Upload CSV file for analysis
+Request: multipart/form-data with 'file' field
+Response: {
+    "status": "success",
+    "incidents_count": 35,
+    "alerts_processed": 100,
+    "high_severity": 5,
+    "medium_severity": 20,
+    "low_severity": 10
+}
+
+# GET /incidents
+# Fetch all security incidents
+Response: [
+    {
+        "source_ip": "192.168.1.50",
+        "time_window": "2026-01-05 10:00:00",
+        "threat_type": "brute_force",
+        "alert_count": 20,
+        "avg_confidence": 0.995,
+        "severity": "MEDIUM",
+        "users": ["admin", "root"],
+        "ti_category": "Authentication Attack",
+        "ti_risk_level": "High",
+        "primary_action": "BLOCK_IP",
+        "action_priority": 2
+    },
+    // ... more incidents
+]
+
+# GET /stats
+# Dashboard statistics
+Response: {
+    "total_incidents": 35,
+    "high_severity": 5,
+    "medium_severity": 20,
+    "low_severity": 10,
+    "threat_distribution": {
+        "brute_force": 12,
+        "malware": 8,
+        "phishing": 6,
+        "ddos": 5,
+        "ransomware": 2,
+        "data_exfil": 1,
+        "insider_threat": 1
+    }
+}
+```
+
+### User Workflow
+
+**1. Upload Logs:**
+- Navigate to "Upload Logs" tab
+- Drag-and-drop or select CSV file
+- CSV must have columns: `timestamp`, `source_ip`/`ip`, `user`, `message`/`raw_message`
+- Click upload → Progress bar shows analysis
+- Success notification displays results
+
+**2. View Dashboard:**
+- Auto-loads on page load
+- Shows real-time statistics
+- Threat distribution chart
+- Severity breakdown
+- Auto-refreshes every 30 seconds
+
+**3. Review Incidents:**
+- Navigate to "Incidents" tab
+- Full table with all detected threats
+- Filter by severity (HIGH/MEDIUM/LOW)
+- Search by IP address or username
+- Color-coded badges for quick identification
+- Action recommendations and priorities
+
+### Design Philosophy
+
+**Why Vanilla JavaScript?**
+- ✅ **Zero build process:** Works immediately with Python HTTP server
+- ✅ **No dependencies:** No npm, webpack, or React complexity
+- ✅ **Easy debugging:** Browser DevTools show exact source
+- ✅ **Fast loading:** Single HTML file, minimal JavaScript
+- ✅ **Simple deployment:** Just copy files, no compilation
+
+**UI/UX Principles:**
+- **Immediate feedback:** Toast notifications for all actions
+- **Progressive disclosure:** Tabs organize complex information
+- **Visual hierarchy:** Color coding for severity/priority
+- **Responsive design:** Works on desktop, tablet, mobile
+- **Accessibility:** Semantic HTML, keyboard navigation
+
+### Future Enhancements
+
+**Planned Features:**
+1. **Real-time WebSocket updates** instead of 30s polling
+2. **Advanced charts** with Chart.js (time series, heatmaps)
+3. **Incident details modal** with full log context
+4. **Export to PDF/Excel** for reporting
+5. **Dark mode toggle** for 24/7 SOC operations
+6. **User authentication** with role-based access
+7. **Alert acknowledgment** workflow
+8. **SOAR integration panel** for automated responses
+
+### Browser Compatibility
+
+**Tested on:**
+- ✅ Chrome 120+ (Recommended)
+- ✅ Firefox 121+
+- ✅ Safari 17+
+- ✅ Edge 120+
+
+**Requirements:**
+- JavaScript enabled
+- Fetch API support (all modern browsers)
+- CSS Grid support (IE11 not supported)
+
+---
+
 ## Deployment Guide
 
 ### Production Deployment Checklist
@@ -1105,6 +1655,6 @@ This system demonstrates how **modern NLP techniques (BERT)** can dramatically i
 ---
 
 **Document Version:** 1.0  
-**Last Updated:** January 4, 2026  
+**Last Updated:** January 5, 2026  
 **Contact:** AI_Aztechs Team  
-**License:** MIT
+**License:** Apache 2.0
